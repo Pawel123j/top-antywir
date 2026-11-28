@@ -106,7 +106,10 @@ top-antywir scan /tmp/top-antywir-demo.txt --json --html /tmp/top-antywir-report
 
 The example produces a `Suspicious-Encoded-Powershell` match. Exit codes are
 `0` for clean, `1` for suspicious results or scan errors, and `2` for an
-infected result.
+infected result. An unreadable file or folder, a missing path and a skipped
+(excluded or symbolic-link) entry count as scan errors. An infected result
+takes precedence over errors. An empty folder is a complete scan with nothing
+to report and exits with `0`.
 
 ## CLI and GUI
 
