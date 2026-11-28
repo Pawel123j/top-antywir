@@ -168,11 +168,48 @@ process running under the same user account or a guarantee against hardware fail
 
 ## Development
 
+Tool versions used by CI: Python 3.10 and 3.13 for the test matrix, 3.12 for
+the GUI test, binaries and security jobs, 3.13 for lint; `pip>=26.2`,
+`pytest>=9.0.3`, `ruff==0.16.8`, `customtkinter>=5.2`, and for builds
+`setuptools>=84.1.0` and `pyinstaller>=6.10`.
+
+### Shortest path from a clean checkout to a first result (Linux)
+
+Use a Python that can `import tkinter`; on Debian/Ubuntu that is the system
+`python3` after `apt install python3-tk`. The CLI steps work without Tk.
+
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade "pip>=26.2"
 python -m pip install -e '.[dev]'
+export HOME="$(mktemp -d)"        # optional: keep the audit log out of your profile
+: > /tmp/empty.txt
+top-antywir scan /tmp/empty.txt --json
+```
+
+Expected: exit code `0` and one result with `"verdict": "clean"`, no findings,
+and `"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"`
+(the SHA-256 of zero bytes). A neutral text file such as `hello world\n` also
+gives `clean` and exit code `0`.
+
+Then run the checks:
+
+```bash
 python -m pytest
 ruff check .
 ```
+
+Without a display, `pytest` skips the GUI test. To run it on Linux, install
+`xvfb` and `python3-tk` (as CI does), then run:
+
+```bash
+xvfb-run -a python -m pytest tests/test_gui.py
+```
+
+These steps need no account or paid service. The Windows/macOS test matrix,
+PyInstaller binaries, release attestations, CodeQL and secret scanning run on
+GitHub Actions runners and cannot be reproduced by the Linux steps above.
 
 Under pytest every test runs in a temporary user profile (`tests/conftest.py`
 points `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and `XDG_*` at a
