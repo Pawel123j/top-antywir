@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,6 +57,18 @@ class AuditLogTests(unittest.TestCase):
         # but should NOT raise — the audit log must never crash callers.
         bad = AuditLog(path=Path(self._tmp.name))
         bad.log("event", x=1)  # should not raise
+
+    @unittest.skipIf(os.name != "posix", "POSIX mode bits")
+    def test_new_log_is_private_even_with_permissive_umask(self) -> None:
+        log_path = Path(self._tmp.name) / "state" / "logs" / "audit.jsonl"
+        previous = os.umask(0o022)
+        try:
+            AuditLog(path=log_path).log("quarantine.add", original_path="/tmp/x")
+        finally:
+            os.umask(previous)
+        self.assertEqual(stat.S_IMODE(log_path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(log_path.parent.stat().st_mode), 0o700)
+        self.assertEqual(len(AuditLog(path=log_path).read_recent()), 1)
 
 
 if __name__ == "__main__":

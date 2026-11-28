@@ -9,6 +9,7 @@ failure must never block actual scanning.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,9 +36,12 @@ class AuditLog:
             data=_jsonable(data),
         )
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+            # The log lists scanned paths and quarantine history: keep a new
+            # log private to the user (0700 directory, 0600 file) on POSIX.
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             line = json.dumps(asdict(entry), ensure_ascii=False)
-            with self.path.open("a", encoding="utf-8") as fh:
+            descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(descriptor, "a", encoding="utf-8") as fh:
                 fh.write(line + "\n")
         except OSError:
             # Never crash the scanner because of audit-log issues.

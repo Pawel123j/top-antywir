@@ -11,6 +11,26 @@ the payload until a destination has been durably written. Filesystem durability
 and concurrent access depend on the operating system and filesystem; tests on
 one platform do not establish behavior on the others.
 
+## Trust boundaries and private data
+
+- **Detection vs. quarantine integrity.** Signatures decide *whether* a file is
+  flagged; that sensitivity is limited and is not a security guarantee.
+  Quarantine integrity is separate. `Quarantine.add` accepts only regular,
+  non-symlink files and writes a recovery journal before moving anything.
+  Payloads (0400) and journals (0600) live in 0700 directories, and a restore
+  never overwrites an existing path.
+- **What leaves the scanner.** CLI/JSON output, HTML reports and the audit log
+  contain absolute file paths, which usually include the account name. They
+  also contain SHA-256 hashes and finding names, but never file contents. HTML
+  reports list only detections and errors; JSON lists every scanned file.
+  A new audit log is created as 0600 in a 0700 directory. Existing logs keep
+  their mode, so check them with `ls -l` if they were created by an older
+  version.
+- **Demos and bug reports.** Use synthetic files in a neutral directory, for
+  example `/tmp/top-antywir-demo` (as in the README demo), and run with a
+  throw-away `HOME` so reports and logs do not show your account name or
+  history. Review a report before sharing it.
+
 The Security workflow audits runtime, development and packaging dependencies
 with pip-audit, scans Python with CodeQL security-extended queries and scans Git
 history with Gitleaks. Dependency findings fail the job without an allowlist.
