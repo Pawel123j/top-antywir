@@ -111,3 +111,22 @@ def test_frozen_executable_is_launched_without_python_module_flags(monkeypatch):
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
     command = scan_command_argv('quick', quarantine=False)
     assert command == [sys.executable, 'scan', '--quick', '--no-progress']
+
+
+def test_systemd_dir_follows_xdg_config_home(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from top_antywir.schedule import systemd_dir
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "profile" / "config"))
+    assert systemd_dir() == tmp_path / "profile" / "config" / "systemd" / "user"
+    # Unset or empty: systemd's documented fallback, unchanged from before.
+    for value in (None, ""):
+        if value is None:
+            monkeypatch.delenv("XDG_CONFIG_HOME")
+        else:
+            monkeypatch.setenv("XDG_CONFIG_HOME", value)
+        assert systemd_dir() == Path.home() / ".config" / "systemd" / "user"
+        assert systemd_dir() == tmp_path / "home" / ".config" / "systemd" / "user"

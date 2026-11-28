@@ -128,6 +128,9 @@ long time; review the selected target before starting one.
 On Linux, application data follows XDG locations. On macOS it uses Application
 Support and Logs; on Windows it uses LocalAppData. Signature packs, quarantine
 payloads, and the audit log are kept in the application data directories.
+On Linux, `schedule create` writes systemd user units to
+`$XDG_CONFIG_HOME/systemd/user` (default `~/.config/systemd/user`), where
+`systemctl --user` reads them.
 
 ## Recovering interrupted quarantine operations
 
