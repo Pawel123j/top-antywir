@@ -85,3 +85,24 @@ def test_real_permission_denial_exit_code(tmp_path, capsys):
         assert _scan(locked, capsys)[0] == 1
     finally:
         locked.chmod(0o600)
+
+
+def test_audit_shows_where_a_file_was_restored(tmp_path, capsys):
+    target = tmp_path / "scan"
+    target.mkdir()
+    sample = target / "bad.bin"
+    sample.write_bytes(_INFECTED)
+    assert cli.main(["scan", str(target), "--quarantine", "--no-progress"]) == 2
+    capsys.readouterr()
+    assert cli.main(["quarantine", "list"]) == 0
+    item_id = capsys.readouterr().out.split()[0]
+    assert cli.main(["quarantine", "restore", item_id]) == 0
+    capsys.readouterr()
+    assert sample.read_bytes() == _INFECTED
+
+    assert cli.main(["audit", "--limit", "5"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    restore = next(line for line in lines if "quarantine.restore" in line)
+    add = next(line for line in lines if "quarantine.add" in line)
+    assert f"{item_id} -> " in restore and restore.rstrip().endswith("bad.bin")
+    assert add.rstrip().endswith("bad.bin")

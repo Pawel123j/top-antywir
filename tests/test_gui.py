@@ -1,15 +1,33 @@
 """Real Tk widgets and scan worker on isolated harmless files (opt-in display)."""
 import hashlib
 import os
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
 
-@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="GUI needs a display/Xvfb")
-def test_gui_scan_report_quarantine_restore(tmp_path, monkeypatch):
-    pytest.importorskip("customtkinter")
+@pytest.fixture
+def gui_ready():
+    """Skip without a display or Tk; fail instead when CI requires the GUI."""
+    reason = None
+    if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+        reason = "GUI needs a display/Xvfb"
+    else:
+        try:
+            import tkinter  # noqa: F401
+
+            import customtkinter  # noqa: F401
+        except ImportError as exc:
+            reason = f"GUI dependencies unavailable: {exc}"
+    if reason:
+        if os.environ.get("TOP_ANTYWIR_REQUIRE_GUI"):
+            pytest.fail(reason)
+        pytest.skip(reason)
+
+
+def test_gui_scan_report_quarantine_restore(gui_ready, tmp_path, monkeypatch):
     from top_antywir import gui, paths
     from top_antywir.scanner import Scanner
     from top_antywir.signatures import HashSignature
@@ -61,9 +79,7 @@ def test_gui_scan_report_quarantine_restore(tmp_path, monkeypatch):
         app._on_close()
 
 
-@pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="GUI needs a display/Xvfb")
-def test_gui_last_of_hundred_results_is_reachable_and_matches(tmp_path, monkeypatch):
-    pytest.importorskip("customtkinter")
+def test_gui_last_of_hundred_results_is_reachable_and_matches(gui_ready, tmp_path, monkeypatch):
     from top_antywir import gui
     from top_antywir.scanner import Scanner
     from top_antywir.signatures import HashSignature
@@ -122,6 +138,19 @@ def test_gui_last_of_hundred_results_is_reachable_and_matches(tmp_path, monkeypa
         assert f"Plik:    {app.results[-1].path}" in details
         assert "GUI-List-Test" in details
         assert str(app.results[-2].path) not in details
+
+        # Home/End jump to the ends; the selected row is fully on screen.
+        app.tree.event_generate("<Home>")
+        app.update()
+        assert app.tree.selection() == (rows[0],)
+        app.tree.event_generate("<End>")
+        app.update()
+        assert app.tree.selection() == (rows[-1],)
+        _x, y, _width, height = app.tree.bbox(rows[-1])
+        assert y + height <= app.tree.winfo_height()
+        assert f"Plik:    {app.results[-1].path}" in app.details_text.get("1.0", "end")
+        # Counts lead the status text, so clipping never alters a number.
+        assert app.status_var.get().startswith("Przeskanowano: 101  ·  Zagrożenia: 100")
         assert not errors, errors
     finally:
         app._on_close()

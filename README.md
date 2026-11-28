@@ -125,8 +125,10 @@ top-antywir audit --json
 
 The GUI flow is choose a file or folder, scan it, then select a result to view
 details. It also has Quick and Full presets, cancellation, HTML export, a
-user-space monitor toggle, and quarantine management. Full scans can take a
-long time; review the selected target before starting one.
+user-space monitor toggle, and quarantine management. In the results table,
+the arrow keys and Home/End move between rows, and the details panel shows the
+selected file. Full scans can take a long time; review the selected target
+before starting one.
 
 On Linux, application data follows XDG locations. On macOS it uses Application
 Support and Logs; on Windows it uses LocalAppData. Signature packs, quarantine
@@ -230,15 +232,17 @@ The [Security workflow](.github/workflows/security.yml) adds dependency auditing
 CodeQL analysis and Git history secret scanning. See [security scope](SECURITY.md)
 for the threat model and the limits of these checks.
 
-## Current local validation — 2026-11-12
+## Current local validation — 2026-11-28
 
-- 111 Python tests and 9 subtests pass on Linux with Python 3.12. The GUI
-  test is skipped because this environment has no display/Xvfb. Ruff passes.
+- Linux, Python 3.13: 124 tests and 16 subtests pass; 4 are skipped (2 GUI
+  tests without a display, 2 permission tests when run as root). Ruff passes.
+- Linux with Xvfb, Python 3.12 (Tk 8.6) and Python 3.10 (Tk 9.0): 126 tests
+  pass, including both GUI tests. Afterwards the user profile is still empty.
+- As a non-root user, the real permission-denial tests also run and pass.
 - Recovery tests cover journal/copy/flush failures, partial and orphaned
   payloads, concurrent source/destination changes, and occupied restore paths.
-- The screenshots and earlier GUI/CLI smoke checks remain from the preceding
-  revision. The GUI, wheel, and PyInstaller executable were not rebuilt or
-  revalidated for this change. Windows/macOS still require their CI runs.
+- Windows and macOS are covered by the CI matrix (tests, GUI tests and
+  PyInstaller binaries); a local Linux run does not validate them.
 
 These checks exercise the demo paths. They do not measure detection quality or
 provide evidence that the application can replace antivirus software.

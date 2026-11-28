@@ -346,6 +346,8 @@ def run_audit(args: argparse.Namespace) -> int:
                 f"{k}={v}" for k, v in entry.data.items()
                 if k not in {"targets", "roots", "findings"}
             )
+        elif entry.event == "quarantine.restore" and entry.data.get("restored_to"):
+            summary = f"{entry.data.get('item_id', '')} -> {entry.data['restored_to']}"
         elif entry.event.startswith("quarantine."):
             summary = entry.data.get("original_path") or entry.data.get("item_id", "")
         print(f"{ts}  {entry.event:22}  {summary}")
