@@ -106,7 +106,10 @@ top-antywir scan /tmp/top-antywir-demo.txt --json --html /tmp/top-antywir-report
 
 The example produces a `Suspicious-Encoded-Powershell` match. Exit codes are
 `0` for clean, `1` for suspicious results or scan errors, and `2` for an
-infected result.
+infected result. An unreadable file or folder, a missing path and a skipped
+(excluded or symbolic-link) entry count as scan errors. An infected result
+takes precedence over errors. An empty folder is a complete scan with nothing
+to report and exits with `0`.
 
 ## CLI and GUI
 
@@ -122,12 +125,17 @@ top-antywir audit --json
 
 The GUI flow is choose a file or folder, scan it, then select a result to view
 details. It also has Quick and Full presets, cancellation, HTML export, a
-user-space monitor toggle, and quarantine management. Full scans can take a
-long time; review the selected target before starting one.
+user-space monitor toggle, and quarantine management. In the results table,
+the arrow keys and Home/End move between rows, and the details panel shows the
+selected file. Full scans can take a long time; review the selected target
+before starting one.
 
 On Linux, application data follows XDG locations. On macOS it uses Application
 Support and Logs; on Windows it uses LocalAppData. Signature packs, quarantine
 payloads, and the audit log are kept in the application data directories.
+On Linux, `schedule create` writes systemd user units to
+`$XDG_CONFIG_HOME/systemd/user` (default `~/.config/systemd/user`), where
+`systemctl --user` reads them.
 
 ## Recovering interrupted quarantine operations
 
@@ -162,11 +170,53 @@ process running under the same user account or a guarantee against hardware fail
 
 ## Development
 
+Tool versions used by CI: Python 3.10 and 3.13 for the test matrix, 3.12 for
+the GUI test, binaries and security jobs, 3.13 for lint; `pip>=26.2`,
+`pytest>=9.0.3`, `ruff==0.16.8`, `customtkinter>=5.2`, and for builds
+`setuptools>=84.1.0` and `pyinstaller>=6.10`.
+
+### Shortest path from a clean checkout to a first result (Linux)
+
+Use a Python that can `import tkinter`; on Debian/Ubuntu that is the system
+`python3` after `apt install python3-tk`. The CLI steps work without Tk.
+
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade "pip>=26.2"
 python -m pip install -e '.[dev]'
+export HOME="$(mktemp -d)"        # optional: keep the audit log out of your profile
+: > /tmp/empty.txt
+top-antywir scan /tmp/empty.txt --json
+```
+
+Expected: exit code `0` and one result with `"verdict": "clean"`, no findings,
+and `"sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"`
+(the SHA-256 of zero bytes). A neutral text file such as `hello world\n` also
+gives `clean` and exit code `0`.
+
+Then run the checks:
+
+```bash
 python -m pytest
 ruff check .
 ```
+
+Without a display, `pytest` skips the GUI test. To run it on Linux, install
+`xvfb` and `python3-tk` (as CI does), then run:
+
+```bash
+xvfb-run -a python -m pytest tests/test_gui.py
+```
+
+These steps need no account or paid service. The Windows/macOS test matrix,
+PyInstaller binaries, release attestations, CodeQL and secret scanning run on
+GitHub Actions runners and cannot be reproduced by the Linux steps above.
+
+Under pytest every test runs in a temporary user profile (`tests/conftest.py`
+points `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and `XDG_*` at a
+per-test directory), so a test run never writes to your real quarantine,
+audit log or signature packs.
 
 Build a wheel with `python -m pip wheel --no-deps .`. To build a local
 PyInstaller executable, install the `build` extra with
@@ -182,15 +232,17 @@ The [Security workflow](.github/workflows/security.yml) adds dependency auditing
 CodeQL analysis and Git history secret scanning. See [security scope](SECURITY.md)
 for the threat model and the limits of these checks.
 
-## Current local validation — 2026-11-12
+## Current local validation — 2026-11-28
 
-- 111 Python tests and 9 subtests pass on Linux with Python 3.12. The GUI
-  test is skipped because this environment has no display/Xvfb. Ruff passes.
+- Linux, Python 3.13: 124 tests and 16 subtests pass; 4 are skipped (2 GUI
+  tests without a display, 2 permission tests when run as root). Ruff passes.
+- Linux with Xvfb, Python 3.12 (Tk 8.6) and Python 3.10 (Tk 9.0): 126 tests
+  pass, including both GUI tests. Afterwards the user profile is still empty.
+- As a non-root user, the real permission-denial tests also run and pass.
 - Recovery tests cover journal/copy/flush failures, partial and orphaned
   payloads, concurrent source/destination changes, and occupied restore paths.
-- The screenshots and earlier GUI/CLI smoke checks remain from the preceding
-  revision. The GUI, wheel, and PyInstaller executable were not rebuilt or
-  revalidated for this change. Windows/macOS still require their CI runs.
+- Windows and macOS are covered by the CI matrix (tests, GUI tests and
+  PyInstaller binaries); a local Linux run does not validate them.
 
 These checks exercise the demo paths. They do not measure detection quality or
 provide evidence that the application can replace antivirus software.

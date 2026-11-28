@@ -15,6 +15,7 @@ the only ones that shell out.
 """
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
 import sys
@@ -89,7 +90,14 @@ def windows_command_string(argv: list[str]) -> str:
 # ── Linux: systemd user units ──────────────────────────────────────────────────
 
 def systemd_dir() -> Path:
-    return Path.home() / ".config" / "systemd" / "user"
+    """User unit directory that ``systemctl --user`` reads.
+
+    systemd looks in ``$XDG_CONFIG_HOME/systemd/user`` and falls back to
+    ``~/.config/systemd/user``, which is the same rule ``paths`` uses for
+    the other XDG locations.
+    """
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "systemd" / "user"
 
 
 def systemd_service_unit(mode: str, argv: list[str]) -> str:

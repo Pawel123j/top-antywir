@@ -78,6 +78,8 @@ GRAY   = "#8b949e"
 FG     = "#e6edf3"
 FG2    = "#c9d1d9"
 
+ROW_HEIGHT = 30  # px per result row; the table is sized in whole rows
+
 VERDICT_COLOR: dict[Verdict, str] = {
     Verdict.CLEAN:      GREEN,
     Verdict.SUSPICIOUS: YELLOW,
@@ -103,7 +105,7 @@ def _style_dark_treeview() -> None:
         foreground=FG,
         fieldbackground=BG2,
         borderwidth=0,
-        rowheight=30,
+        rowheight=ROW_HEIGHT,
         font=("Segoe UI", 10),
     )
     style.configure("Dark.Treeview.Heading",
@@ -170,11 +172,11 @@ class TopAntywirApp(ctk.CTk):
         super().__init__(className=self.WM_CLASS)
         self.title("Top Antywir — skaner edukacyjny")
         # customtkinter auto-applies a DPI scaling factor (≈1.25 on a
-        # 125%-scaled Windows display), so a literal 960×600 here ends up
-        # rendered around 1200×750 physical pixels — a comfortable fit
+        # 125%-scaled Windows display), so a literal 960×680 here ends up
+        # rendered around 1200×850 physical pixels — a comfortable fit
         # on a 1280-logical-wide / 1600-physical screen.
-        self.geometry("960x600")
-        self.minsize(820, 540)
+        self.geometry("960x680")
+        self.minsize(820, 600)
         self.configure(fg_color=BG)
         _apply_icon(self)
 
@@ -220,7 +222,7 @@ class TopAntywirApp(ctk.CTk):
             self._stop_event.set()
         self.destroy()
 
-    def _center_window(self, w: int = 960, h: int = 600) -> None:
+    def _center_window(self, w: int = 960, h: int = 680) -> None:
         """Centre the window slightly above geometric centre of the screen.
 
         Takes the *requested* size as arguments — relying on
@@ -427,12 +429,18 @@ class TopAntywirApp(ctk.CTk):
         self.tree.tag_configure("error",       foreground=GRAY)
         self.tree.tag_configure("quarantined", foreground="#4d5560")  # dim — moved out
 
-        self.tree.grid(row=0, column=0, sticky="nsew", padx=(1, 0), pady=1)
+        # "new", not "nsew": the tree is sized in whole rows by _fit_tree_rows,
+        # so the bottom row is never half hidden below the frame.
+        self.tree.grid(row=0, column=0, sticky="new", padx=(1, 0), pady=1)
+        tbl_wrap.bind("<Configure>", self._fit_tree_rows)
         vsb = ttk.Scrollbar(tbl_wrap, orient="vertical", command=self.tree.yview,
                             style="Dark.Vertical.TScrollbar")
         vsb.grid(row=0, column=1, sticky="ns", pady=1)
         self.tree.configure(yscrollcommand=vsb.set)
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
+        # ttk.Treeview has no Home/End bindings; long result lists need them.
+        self.tree.bind("<Home>", lambda _e: self._select_row(0))
+        self.tree.bind("<End>", lambda _e: self._select_row(-1))
 
         # ── Details panel ────────────────────────────────────────────────────
         det = ctk.CTkFrame(body, fg_color=BG2, corner_radius=10,
@@ -487,7 +495,7 @@ class TopAntywirApp(ctk.CTk):
         self.export_btn.pack(side="left")
 
         self.details_text = ctk.CTkTextbox(
-            det, height=112, fg_color="transparent",
+            det, height=84, fg_color="transparent",
             text_color=FG2,
             font=ctk.CTkFont(family="Consolas", size=11),
             wrap="word", state="disabled",
@@ -500,11 +508,13 @@ class TopAntywirApp(ctk.CTk):
         ftr.grid_columnconfigure(0, weight=1)
         ftr.grid_propagate(False)
 
+        # Left-anchored and confined to its column: a long status is clipped
+        # at its end, so the counts at the start always stay readable.
         ctk.CTkLabel(
             ftr, textvariable=self.status_var,
             font=ctk.CTkFont(family="Segoe UI", size=10),
-            text_color=GRAY,
-        ).grid(row=0, column=0, sticky="w", padx=20, pady=10)
+            text_color=GRAY, anchor="w", width=1,
+        ).grid(row=0, column=0, sticky="ew", padx=20, pady=10)
 
         right = ctk.CTkFrame(ftr, fg_color="transparent")
         right.grid(row=0, column=1, sticky="e", padx=20, pady=7)
@@ -732,11 +742,12 @@ class TopAntywirApp(ctk.CTk):
                   "⚠ Skan niepełny — sprawdź pominięcia" if stats["errors"] else
                   "✓ Skan zakończony — wynik dotyczy sprawdzonych sygnatur")
         duration = time.monotonic() - self._scan_started_at
+        # Counts first: a narrow footer clips the end of the text, and a
+        # clipped "Zagrożenia: 100" must not read as "Zagrożenia: 1".
         self.status_var.set(
-            f"{prefix} ({self._scan_label}).  "
             f"Przeskanowano: {stats['count']}  ·  "
             f"Zagrożenia: {detections}  ·  Błędy: {stats['errors']}  ·  "
-            f"{duration:.1f}s"
+            f"{duration:.1f}s  ·  {prefix} ({self._scan_label})"
         )
         self.progress_var.set(1.0)
         self.after(700, self.progress_frame.grid_remove)
@@ -769,6 +780,27 @@ class TopAntywirApp(ctk.CTk):
         for card in (self.card_clean, self.card_suspicious,
                      self.card_infected, self.card_errors):
             card.set_count(0)
+
+    def _fit_tree_rows(self, event: tk.Event) -> None:
+        heading = 26
+        rows = self.tree.get_children()
+        if rows:
+            top = self.tree.identify_row(heading + ROW_HEIGHT // 2)
+            box = self.tree.bbox(top) if top else None
+            if box:
+                heading = box[1]
+        fitted = max(1, (event.height - 2 - heading) // ROW_HEIGHT)
+        if fitted != int(self.tree.cget("height")):
+            self.tree.configure(height=fitted)
+
+    def _select_row(self, index: int) -> str:
+        rows = self.tree.get_children()
+        if rows:
+            row = rows[index]
+            self.tree.selection_set(row)
+            self.tree.focus(row)
+            self.tree.see(row)
+        return "break"
 
     def _on_select(self, _event: object = None) -> None:
         sel = self.tree.selection()
