@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import stat
+import tempfile
 import unittest
-import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from top_antywir.audit import AuditLog
 from top_antywir.quarantine import Quarantine
 from top_antywir.scanner import Scanner, Verdict
 from top_antywir.signatures import HashSignature
@@ -16,11 +17,9 @@ TEST_MALWARE_SAMPLE = b"top-antywir harmless hash test fixture\n"
 
 @contextmanager
 def project_temp_directory():
-    temp_root = Path.cwd() / ".test-tmp"
-    temp_root.mkdir(exist_ok=True)
-    temp_dir = temp_root / uuid.uuid4().hex
-    temp_dir.mkdir()
-    yield temp_dir
+    # Removed afterwards; never inside the repository or the user profile.
+    with tempfile.TemporaryDirectory() as temp_dir:
+        yield Path(temp_dir)
 
 
 class ScannerTests(unittest.TestCase):
@@ -74,7 +73,7 @@ class ScannerTests(unittest.TestCase):
             )
             result = Scanner(hash_signatures=(signature,)).scan_file(sample)
 
-            quarantine = Quarantine(root / "quarantine")
+            quarantine = Quarantine(root / "quarantine", audit=AuditLog(root / "audit.jsonl"))
             item = quarantine.add(result)
 
             self.assertFalse(sample.exists())

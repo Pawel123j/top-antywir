@@ -168,6 +168,11 @@ python -m pytest
 ruff check .
 ```
 
+Under pytest every test runs in a temporary user profile (`tests/conftest.py`
+points `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and `XDG_*` at a
+per-test directory), so a test run never writes to your real quarantine,
+audit log or signature packs.
+
 Build a wheel with `python -m pip wheel --no-deps .`. To build a local
 PyInstaller executable, install the `build` extra with
 `python -m pip install -e '.[build]'`, then use the platform packaging workflow.
