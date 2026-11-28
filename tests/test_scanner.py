@@ -18,8 +18,10 @@ TEST_MALWARE_SAMPLE = b"top-antywir harmless hash test fixture\n"
 @contextmanager
 def project_temp_directory():
     # Removed afterwards; never inside the repository or the user profile.
+    # Resolved, because the system temp dir has aliases (macOS /var ->
+    # /private/var, Windows 8.3 names) and Quarantine records resolved paths.
     with tempfile.TemporaryDirectory() as temp_dir:
-        yield Path(temp_dir)
+        yield Path(temp_dir).resolve()
 
 
 class ScannerTests(unittest.TestCase):
