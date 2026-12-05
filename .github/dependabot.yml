@@ -5,3 +5,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      # Wszystkie kroki github/codeql-action muszą mieć tę samą wersję,
+      # inaczej analiza CodeQL się wywraca. Aktualizujemy je jednym PR-em.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
