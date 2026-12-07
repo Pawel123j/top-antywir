@@ -818,7 +818,8 @@ class TopAntywirApp(ctk.CTk):
         if result.error:
             lines.append(f"Błąd:    {result.error}")
         for f in result.findings:
-            lines.append(f"  [{f.severity.upper():6}]  {f.name}: {f.description}")
+            source = f"{f.pack}/" if f.pack else ""
+            lines.append(f"  [{f.severity.upper():6}]  {source}{f.name}: {f.description}")
         self._set_details("\n".join(lines))
         self.reveal_btn.configure(state="normal" if result.path.exists() else "disabled")
 
@@ -909,6 +910,7 @@ class TopAntywirApp(ctk.CTk):
                 mode=self._scan_mode or "custom",
                 duration=self._last_duration,
                 counts=counts, scanned=scanned, cancelled=self._last_cancelled,
+                packs=self.scanner.signature_packs,
             )
         except OSError as exc:
             messagebox.showerror("Top Antywir", f"Nie udało się zapisać raportu:\n{exc}")

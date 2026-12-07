@@ -5,6 +5,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+#: Identifier of the signature pack shipped with the program. User packs use
+#: the ``name`` from their JSON file.
+BUILTIN_PACK_ID = "builtin"
+
 
 @dataclass(frozen=True)
 class HashSignature:
@@ -12,6 +16,7 @@ class HashSignature:
     sha256: str
     severity: str
     description: str
+    pack: str = BUILTIN_PACK_ID
 
 
 @dataclass(frozen=True)
@@ -20,6 +25,7 @@ class PatternSignature:
     pattern: re.Pattern[str]
     severity: str
     description: str
+    pack: str = BUILTIN_PACK_ID
 
 
 HASH_SIGNATURES: tuple[HashSignature, ...] = (
@@ -203,4 +209,28 @@ PATTERN_SIGNATURES: tuple[PatternSignature, ...] = (
         severity="medium",
         description="Sets the SUID/SGID bit, which can enable privilege escalation.",
     ),
+)
+
+
+# ── Heuristics ────────────────────────────────────────────────────────────────
+# The scanner always runs these checks. They are listed here (with their
+# thresholds) so a report can name and checksum them like any other pack.
+HEURISTICS_PACK_ID = "heuristics"
+HIGH_ENTROPY_MIN_BYTES = 128 * 1024
+HIGH_ENTROPY_THRESHOLD = 7.5
+
+HEURISTIC_RULES: tuple[dict[str, object], ...] = (
+    {
+        "name": "Executable-Shell-Script",
+        "severity": "low",
+        "condition": "suffix in .sh/.bash/.zsh and (executable bit or shell shebang)",
+    },
+    {
+        "name": "High-Entropy-Content",
+        "severity": "low",
+        "condition": (
+            f"first {HIGH_ENTROPY_MIN_BYTES} bytes or more with "
+            f"Shannon entropy >= {HIGH_ENTROPY_THRESHOLD}"
+        ),
+    },
 )
