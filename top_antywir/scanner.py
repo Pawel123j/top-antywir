@@ -12,8 +12,19 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
-from .signature_store import all_signatures
-from .signatures import HashSignature, PatternSignature
+from .signature_store import (
+    HEURISTICS_PACK_ID,
+    PackInfo,
+    PackSource,
+    describe_packs,
+    load_active_signatures,
+)
+from .signatures import (
+    HIGH_ENTROPY_MIN_BYTES,
+    HIGH_ENTROPY_THRESHOLD,
+    HashSignature,
+    PatternSignature,
+)
 from .targets import EXCLUDED_DIR_NAMES, EXCLUDED_FILE_NAMES
 
 MAX_TEXT_SCAN_BYTES = 2 * 1024 * 1024
@@ -29,9 +40,12 @@ class Verdict(str, Enum):
 
 @dataclass(frozen=True)
 class Finding:
+    """One match. ``name`` is the rule; ``pack`` is the signature pack that
+    supplied it (``builtin``, a user pack name, or ``heuristics``)."""
     name: str
     severity: str
     description: str
+    pack: str = ""
 
 
 @dataclass
@@ -60,12 +74,20 @@ class Scanner:
         # built-ins merged with any user signature packs on disk. Tests and
         # advanced callers can still inject an exact tuple to stay
         # deterministic.
+        sources: tuple[PackSource, ...] = ()
         if hash_signatures is None or pattern_signatures is None:
-            builtin_hashes, builtin_patterns = all_signatures()
+            active = load_active_signatures()
+            builtin_hashes, builtin_patterns = active.hashes, active.patterns
+            sources = active.sources
         self.max_file_size = max_file_size
         chosen_hashes = hash_signatures if hash_signatures is not None else builtin_hashes
         chosen_patterns = (
             pattern_signatures if pattern_signatures is not None else builtin_patterns
+        )
+        #: Identity of every pack whose rules this scanner checks. Exported in
+        #: reports so two reports can be compared rule by rule.
+        self.signature_packs: tuple[PackInfo, ...] = describe_packs(
+            chosen_hashes, chosen_patterns, sources,
         )
         self.hash_signatures = {sig.sha256: sig for sig in chosen_hashes}
         self.pattern_signatures = tuple(chosen_patterns)
@@ -164,6 +186,7 @@ class Scanner:
                         name=hash_sig.name,
                         severity=hash_sig.severity,
                         description=hash_sig.description,
+                        pack=hash_sig.pack,
                     )
                 )
 
@@ -262,6 +285,7 @@ class Scanner:
                         name=sig.name,
                         severity=sig.severity,
                         description=sig.description,
+                        pack=sig.pack,
                     )
                 )
         return findings
@@ -292,15 +316,17 @@ class Scanner:
                     name="Executable-Shell-Script",
                     severity="low",
                     description="Shell scripts should be reviewed before running.",
+                    pack=HEURISTICS_PACK_ID,
                 )
             )
 
-        if len(entropy_sample) >= 128 * 1024 and entropy >= 7.5:
+        if len(entropy_sample) >= HIGH_ENTROPY_MIN_BYTES and entropy >= HIGH_ENTROPY_THRESHOLD:
             findings.append(
                 Finding(
                     name="High-Entropy-Content",
                     severity="low",
                     description="File content is highly compressed or encrypted.",
+                    pack=HEURISTICS_PACK_ID,
                 )
             )
 

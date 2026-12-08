@@ -65,7 +65,11 @@ def test_gui_scan_report_quarantine_restore(gui_ready, tmp_path, monkeypatch):
         assert app._last_stats.get("infected") == 1
         assert len(app.results) == 1
         app.export_btn.invoke()
-        assert "GUI-Test" in report.read_text()
+        exported = report.read_text(encoding="utf-8")
+        assert "GUI-Test" in exported
+        # The exported report names the active packs and the matching rule.
+        assert "Signature packs used" in exported
+        assert "pack: builtin &middot; rule: GUI-Test" in exported
         app.quarantine_btn.invoke()
         assert not sample.exists()
         app.show_quarantine()

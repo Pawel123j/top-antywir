@@ -1,5 +1,6 @@
 {
   "name": "example-pack",
+  "version": "1.0",
   "hashes": [
     {
       "name": "Example-Known-Bad",
