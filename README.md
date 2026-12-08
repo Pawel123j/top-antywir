@@ -251,4 +251,4 @@ Design and file formats: [architecture](docs/ARCHITECTURE.md),
 [signature packs](docs/SIGNATURE-PACKS.md), and
 [example pack](examples/example-pack.json).
 
-MIT — see [LICENSE](LICENSE).
+All rights reserved. © 2026 Paweł Jankowicz. No use, copying, modification or distribution without written permission. See [LICENSE](LICENSE).
