@@ -101,7 +101,7 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $ids = @(python -m pytest tests/test_gui.py --collect-only -q | Where-Object { $_ -match '::' })
+          $ids = @(python -m pytest tests/test_gui.py --collect-only | Where-Object { $_ -match '::' })
           Write-Output "GUI tests: $($ids.Count)"
           if ($ids.Count -lt 2) { Write-Output "::error::expected at least 2 GUI tests, got $($ids.Count)"; exit 1 }
           foreach ($t in $ids) {
