@@ -33,6 +33,10 @@ More detail and a repeatable capture command are in
 - Restore quarantined files to a new or original path; metadata and payloads
   are written so interrupted operations can be recovered.
 - Validate JSON packs of hashes and regular expressions before installation.
+- Record the active signature packs (id, version, rule checksums) in every
+  exported report, name the pack and rule behind each match, and explain the
+  difference between two reports with `report diff`
+  ([details](docs/SIGNATURE-PACKS.md#pakiety-w-raporcie-skanu)).
 - Monitor selected directories from user space and schedule scans through the
   platform scheduler.
 
@@ -114,7 +118,8 @@ to report and exits with `0`.
 ## CLI and GUI
 
 ```text
-top-antywir scan PATH [--json] [--html REPORT.html] [--quarantine]
+top-antywir scan PATH [--json] [--html REPORT.html] [--report REPORT.json] [--quarantine]
+top-antywir report diff OLD.json NEW.json [--json]
 top-antywir scan --quick
 top-antywir scan --full
 top-antywir monitor PATH [--once] [--quarantine]

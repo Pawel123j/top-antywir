@@ -8,12 +8,14 @@ injection via :func:`html.escape`.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 from html import escape
 from pathlib import Path
 
 from . import __version__
 from .scanner import ScanResult, Verdict
+from .signature_store import PackInfo
 
 _VERDICT_LABEL = {
     Verdict.CLEAN: "Clean",
@@ -46,6 +48,7 @@ def render_html_report(
     counts: dict[Verdict, int] | None = None,
     scanned: int | None = None,
     cancelled: bool = False,
+    packs: Iterable[PackInfo] | None = None,
 ) -> str:
     """Build the full HTML document as a string.
 
@@ -84,7 +87,12 @@ def render_html_report(
             "or errored files in retained results; see scope and completion status above.</td></tr>"
         )
 
+    pack_rows = "".join(_pack_row(p) for p in packs or ())
+    if not pack_rows:
+        pack_rows = '<tr><td colspan="4" class="empty">Not recorded for this report.</td></tr>'
+
     return _DOCUMENT.format(
+        pack_rows=pack_rows,
         completion=("Incomplete scan — cancelled or unreadable/excluded paths; see details."
                     if cancelled or counts[Verdict.ERROR] else
                     "Completed within selected scope. No match does not establish safety."),
@@ -108,6 +116,7 @@ def write_html_report(
     counts: dict[Verdict, int] | None = None,
     scanned: int | None = None,
     cancelled: bool = False,
+    packs: Iterable[PackInfo] | None = None,
 ) -> Path:
     """Render and write the report to ``path``. Returns the path written.
 
@@ -121,7 +130,7 @@ def write_html_report(
     path.parent.mkdir(parents=True, exist_ok=True)
     html = render_html_report(
         results, mode=mode, duration=duration, quarantined=quarantined,
-        counts=counts, scanned=scanned, cancelled=cancelled,
+        counts=counts, scanned=scanned, cancelled=cancelled, packs=packs,
     )
     path.write_text(html, encoding="utf-8", errors="backslashreplace")
     return path
@@ -139,6 +148,20 @@ def _stat_card(label: str, count: int, color: str) -> str:
     )
 
 
+def _pack_row(pack: PackInfo) -> str:
+    source = escape(pack.file_name) if pack.file_name else escape(pack.kind)
+    file_hash = (f'<div class="hash">file sha256: {escape(pack.file_sha256)}</div>'
+                 if pack.file_sha256 else "")
+    return (
+        "<tr>"
+        f"<td><b>{escape(pack.pack_id)}</b><div class='desc'>{source}</div></td>"
+        f"<td>{escape(pack.version or '—')}</td>"
+        f"<td>{len(pack.rules)}</td>"
+        f'<td><div class="hash">rules sha256: {escape(pack.rules_sha256)}</div>{file_hash}</td>'
+        "</tr>"
+    )
+
+
 def _detail_row(result: ScanResult, quarantine_id: str | None) -> str:
     color = _VERDICT_COLOR[result.verdict]
     verdict = (
@@ -149,9 +172,13 @@ def _detail_row(result: ScanResult, quarantine_id: str | None) -> str:
     findings_parts: list[str] = []
     for f in result.findings:
         sev_color = _SEVERITY_COLOR.get(f.severity, "#8b949e")
+        source = (
+            f' <span class="src">pack: {escape(f.pack)} &middot; rule: {escape(f.name)}</span>'
+            if f.pack else ""
+        )
         findings_parts.append(
             f'<div class="finding"><span class="sev" style="color:{sev_color}">'
-            f"[{escape(f.severity)}]</span> <b>{escape(f.name)}</b>"
+            f"[{escape(f.severity)}]</span> <b>{escape(f.name)}</b>{source}"
             f"<div class='desc'>{escape(f.description)}</div></div>"
         )
     if result.error:
@@ -226,6 +253,7 @@ _DOCUMENT = """<!DOCTYPE html>
   .finding.err {{ color: #f85149; }}
   .hash {{ color: #6e7681; font-size: 11px;
            font-family: Consolas, monospace; word-break: break-all; }}
+  .src {{ color: #58a6ff; font-size: 12px; }}
   .quar {{ color: #58a6ff; font-size: 12px; margin-top: 4px; }}
   td.empty {{ color: #8b949e; text-align: center; padding: 28px; }}
   footer {{ color: #6e7681; font-size: 12px; text-align: center; margin-top: 36px; }}
@@ -242,6 +270,11 @@ _DOCUMENT = """<!DOCTYPE html>
 <div class="wrap">
   <p>{completion}</p>
   <div class="cards">{cards}</div>
+  <h2>Signature packs used</h2>
+  <table>
+    <thead><tr><th>Pack</th><th>Version</th><th>Rules</th><th>Checksums</th></tr></thead>
+    <tbody>{pack_rows}</tbody>
+  </table>
   <h2>Detections &amp; errors</h2>
   <table>
     <thead><tr><th>Status</th><th>File</th><th>Findings</th></tr></thead>

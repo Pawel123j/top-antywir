@@ -15,6 +15,7 @@ from . import __version__
 from .audit import AuditLog
 from .quarantine import Quarantine
 from .scanner import Scanner, ScanResult, Verdict
+from .signature_store import PackInfo
 from .targets import full_scan_targets, quick_scan_targets
 
 
@@ -50,6 +51,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_monitor(args)
     if args.command == "signatures":
         return run_signatures(args)
+    if args.command == "report":
+        return run_report(args)
     if args.command == "schedule":
         return run_schedule(args)
 
@@ -87,6 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument(
         "--html", type=Path, default=None, metavar="FILE",
         help="Also write a standalone HTML report to FILE.",
+    )
+    scan.add_argument(
+        "--report", type=Path, default=None, metavar="FILE",
+        help="Also write a JSON report with the active signature packs to FILE "
+             "(compare two with 'top-antywir report diff').",
     )
     scan.add_argument(
         "--quarantine", action="store_true",
@@ -156,6 +164,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Scan everything under the watched paths once, then exit "
              "(useful for cron / Task Scheduler).",
     )
+
+    # ── report ────────────────────────────────────────────────────────────────
+    report = subparsers.add_parser("report", help="Work with JSON scan reports.")
+    rsub = report.add_subparsers(dest="report_command")
+    r_diff = rsub.add_parser(
+        "diff", help="Explain differences between two reports (signature packs and findings).",
+    )
+    r_diff.add_argument("old", type=Path, help="Earlier report (scan --report FILE).")
+    r_diff.add_argument("new", type=Path, help="Later report.")
+    r_diff.add_argument("--json", action="store_true", help="Print the comparison as JSON.")
 
     # ── signatures ────────────────────────────────────────────────────────────
     signatures = subparsers.add_parser(
@@ -269,13 +287,28 @@ def run_scan(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(report_to_json(results, quarantined), indent=2, sort_keys=True))
     else:
-        print_human_report(results, quarantined, mode=mode, duration=duration)
+        print_human_report(
+            results, quarantined, mode=mode, duration=duration,
+            packs=scanner.signature_packs,
+        )
+
+    if args.report is not None:
+        from .scan_report import build_scan_report, write_scan_report
+        try:
+            written = write_scan_report(args.report, build_scan_report(
+                results, scanner.signature_packs,
+                mode=mode, duration=duration, quarantined=quarantined,
+            ))
+            print(f"JSON report written to: {written}", file=sys.stderr)
+        except OSError as exc:
+            print(f"Error: could not write JSON report: {exc}", file=sys.stderr)
 
     if args.html is not None:
         from .report import write_html_report
         try:
             written = write_html_report(
                 args.html, results, mode=mode, duration=duration, quarantined=quarantined,
+                packs=scanner.signature_packs,
             )
             print(f"HTML report written to: {written}", file=sys.stderr)
         except OSError as exc:
@@ -419,6 +452,28 @@ def run_monitor(args: argparse.Namespace) -> int:
     return 0
 
 
+# ── report ────────────────────────────────────────────────────────────────────
+
+def run_report(args: argparse.Namespace) -> int:
+    from .scan_report import diff_reports, format_diff, load_scan_report
+
+    if args.report_command != "diff":
+        print("Missing report command (diff).", file=sys.stderr)
+        return 1
+    try:
+        old = load_scan_report(args.old)
+        new = load_scan_report(args.new)
+    except (OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    diff = diff_reports(old, new)
+    if args.json:
+        print(json.dumps(diff.to_json(), indent=2, sort_keys=True, ensure_ascii=False))
+    else:
+        print(format_diff(diff))
+    return 0
+
+
 # ── signatures ────────────────────────────────────────────────────────────────
 
 def run_signatures(args: argparse.Namespace) -> int:
@@ -446,18 +501,19 @@ def run_signatures(args: argparse.Namespace) -> int:
         from .signatures import HASH_SIGNATURES, PATTERN_SIGNATURES
         print(f"Built-in:  {len(HASH_SIGNATURES)} hashes, {len(PATTERN_SIGNATURES)} patterns")
         print(f"User dir:  {directory}")
-        if not directory.is_dir():
+        files = sorted(directory.glob("*.json")) if directory.is_dir() else []
+        if not files:
             print("  (no signature packs installed)")
-            return 0
-        packs = sorted(directory.glob("*.json"))
-        if not packs:
-            print("  (no signature packs installed)")
-            return 0
-        for pack in packs:
+        for pack in files:
             report = store.load_pack(pack)
             print(f"  {pack.name}: {len(report.hashes)} hashes, "
                   f"{len(report.patterns)} patterns"
                   + (f", {len(report.errors)} errors" if report.errors else ""))
+        active = store.load_active_signatures(directory)
+        print("Active packs (as recorded in scan reports):")
+        for info in active.packs:
+            print(f"  {info.pack_id}  version={info.version or '-'}  "
+                  f"rules={len(info.rules)}  rules_sha256={info.rules_sha256}")
         return 0
 
     print("Missing signatures command (import / list / dir).", file=sys.stderr)
@@ -510,6 +566,7 @@ def print_human_report(
     quarantined: dict[str, str],
     mode: str = "custom",
     duration: float = 0.0,
+    packs: tuple[PackInfo, ...] | list[PackInfo] = (),
 ) -> None:
     counts = {verdict: 0 for verdict in Verdict}
     for result in results:
@@ -526,6 +583,11 @@ def print_human_report(
           else "Completed within selected scope; no match does not establish safety.")
     if duration:
         print(f"Duration:   {duration:.1f}s")
+    if packs:
+        print("Signature packs:")
+        for pack in packs:
+            print(f"  {pack.pack_id} {pack.version or '(no version)'}  "
+                  f"rules={len(pack.rules)}  rules_sha256={pack.rules_sha256[:16]}")
     print()
 
     for result in results:
@@ -538,7 +600,8 @@ def print_human_report(
         if result.error:
             print(f"  error: {result.error}")
         for finding in result.findings:
-            print(f"  - [{finding.severity}] {finding.name}: {finding.description}")
+            source = f"{finding.pack}/" if finding.pack else ""
+            print(f"  - [{finding.severity}] {source}{finding.name}: {finding.description}")
         item_id = quarantined.get(str(result.path))
         if item_id:
             print(f"  quarantined: {item_id}")
@@ -548,24 +611,9 @@ def print_human_report(
 def report_to_json(
     results: list[ScanResult], quarantined: dict[str, str]
 ) -> list[dict[str, object]]:
-    payload: list[dict[str, object]] = []
-    for result in results:
-        payload.append({
-            "path": str(result.path),
-            "verdict": result.verdict.value,
-            "sha256": result.sha256,
-            "error": result.error,
-            "quarantine_id": quarantined.get(str(result.path)),
-            "findings": [
-                {
-                    "name": finding.name,
-                    "severity": finding.severity,
-                    "description": finding.description,
-                }
-                for finding in result.findings
-            ],
-        })
-    return payload
+    from .scan_report import results_to_json
+
+    return results_to_json(results, quarantined)
 
 
 if __name__ == "__main__":
