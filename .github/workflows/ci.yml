@@ -83,12 +83,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          # Na windows-2025 (obraz 20261129) Pythony z toolcache (3.12.10 i
-          # 3.13.17) mają niepełne Tcl/Tk (brak m.in. tk8.6/listbox.tcl), więc
-          # Tk() się nie tworzy i test GUI pada niezależnie od kodu. 3.13.16 nie
-          # ma w obrazie, więc setup-python instaluje go świeżo z instalatora
-          # python.org (z pełnym Tcl/Tk). Wróć do "3.13", gdy obraz to naprawi.
-          python-version: ${{ runner.os == 'Windows' && '3.13.16' || '3.13' }}
+          python-version: "3.13"
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk
       - run: python -m pip install --upgrade "pip>=26.2"
