@@ -96,13 +96,18 @@ jobs:
       # the same Windows process intermittently fails to read the Tcl library
       # (init.tcl/listbox.tcl "couldn't read file") although the first one in
       # that process loads it fine, on every toolcache Python tried.
+      # The job fails if fewer than two tests are collected, so it cannot pass
+      # by running nothing.
       - if: runner.os == 'Windows'
-        shell: bash
+        shell: pwsh
         run: |
-          set -e
-          for t in $(python -m pytest tests/test_gui.py --collect-only -q | grep '::'); do
-            python -m pytest "$t" -rs
-          done
+          $ids = @(python -m pytest tests/test_gui.py --collect-only -q | Where-Object { $_ -match '::' })
+          Write-Output "GUI tests: $($ids.Count)"
+          if ($ids.Count -lt 2) { Write-Output "::error::expected at least 2 GUI tests, got $($ids.Count)"; exit 1 }
+          foreach ($t in $ids) {
+            python -m pytest $t -rs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
   lint:
     name: Ruff
