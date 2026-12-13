@@ -95,8 +95,19 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - if: runner.os == 'Linux'
         run: xvfb-run -a python -m pytest tests/test_gui.py -rs
-      - if: runner.os != 'Linux'
+      - if: runner.os == 'macOS'
         run: python -m pytest tests/test_gui.py -rs
+      # Windows: each GUI test in its own process. A second Tk interpreter in
+      # the same Windows process intermittently fails to read the Tcl library
+      # (init.tcl/listbox.tcl "couldn't read file") although the first one in
+      # that process loads it fine, on every toolcache Python tried.
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -e
+          for t in $(python -m pytest tests/test_gui.py --collect-only -q | grep '::'); do
+            python -m pytest "$t" -rs
+          done
 
   lint:
     name: Ruff
