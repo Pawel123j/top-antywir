@@ -451,6 +451,17 @@ class QuarantineTests(unittest.TestCase):
             self.q.add(self.scan_result)
 
     @unittest.skipIf(is_windows(), "symlinks require platform privileges on Windows")
+    def test_quarantine_root_link_is_rejected_before_moving_data(self) -> None:
+        outside = self.root / "other-storage"
+        outside.mkdir()
+        self.q.root.symlink_to(outside, target_is_directory=True)
+        for storage in (self.q, Quarantine(root=self.q.root, audit=self.audit)):
+            with self.assertRaises(OSError):
+                storage.add(self.scan_result)
+            self.assertEqual(list(outside.iterdir()), [])
+            self.assertEqual(self.src.read_bytes(), _PAYLOAD)
+
+    @unittest.skipIf(is_windows(), "symlinks require platform privileges on Windows")
     def test_symlink_payload_and_dangling_restore_target_are_rejected(self) -> None:
         link = self.root / "link.bin"
         link.symlink_to(self.src)

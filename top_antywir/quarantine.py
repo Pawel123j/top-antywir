@@ -31,16 +31,23 @@ class QuarantineItem:
 
 class Quarantine:
     def __init__(self, root: Path | None = None, audit: AuditLog | None = None) -> None:
-        self.root = (root or quarantine_dir()).expanduser().resolve()
+        # Keep the last component intact for validation, including on later calls.
+        self.root = (root or quarantine_dir()).expanduser().absolute()
         self.files_dir = self.root / "files"
         self.meta_dir = self.root / "metadata"
         self.audit = audit if audit is not None else AuditLog()
 
     def ensure(self) -> None:
-        if self.files_dir.is_symlink() or self.meta_dir.is_symlink():
-            raise OSError("Quarantine directories must not be symbolic links.")
-        self.files_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.meta_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for directory in (self.root, self.files_dir, self.meta_dir):
+            # Windows junctions are reparse points even when is_symlink() is false.
+            try:
+                entry = directory.lstat()
+            except FileNotFoundError:
+                directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                entry = directory.lstat()
+            flags = getattr(entry, "st_file_attributes", 0)
+            if not stat.S_ISDIR(entry.st_mode) or flags & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise OSError("Quarantine storage requires ordinary directories.")
 
     def add(self, result: ScanResult) -> QuarantineItem:
         if result.path.is_symlink() or not result.path.is_file():
